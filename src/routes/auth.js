@@ -69,6 +69,46 @@ router.patch("/profile", requireAuth, async (req, res) => {
   res.json({ admin: data });
 });
 
+/* ── POST /api/auth/register ───────────────────────────────
+   Crée un nouvel admin — réservé aux admins connectés (JWT requis)
+──────────────────────────────────────────────────────────── */
+router.post("/register", requireAuth, async (req, res) => {
+  const { phone, password, name, boutique } = req.body;
+
+  if (!phone || !password)
+    return res.status(400).json({ error: "phone et password sont requis." });
+  if (password.length < 6)
+    return res.status(400).json({ error: "Minimum 6 caractères." });
+
+  const normalized = phone.replace(/\s/g, "");
+
+  // Vérifie si le numéro existe déjà
+  const { data: existing } = await supabase
+    .from("admins")
+    .select("id")
+    .eq("phone", normalized)
+    .single();
+
+  if (existing)
+    return res.status(409).json({ error: "Ce numéro est déjà utilisé." });
+
+  const hash = await bcrypt.hash(password, 12);
+
+  const { data, error } = await supabase
+    .from("admins")
+    .insert({
+      phone:         normalized,
+      password_hash: hash,
+      name:          name?.trim()     || "Admin",
+      boutique:      boutique?.trim() || "GetHere",
+    })
+    .select("id, phone, name, boutique")
+    .single();
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(201).json({ admin: data });
+});
+
 /* ── PATCH /api/auth/password ──────────────────────────── */
 router.patch("/password", requireAuth, async (req, res) => {
   const { currentPassword, newPassword } = req.body;
