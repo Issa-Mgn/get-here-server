@@ -109,4 +109,37 @@ router.get("/weekly", requireAuth, async (req, res) => {
   res.json({ weekly: result });
 });
 
+/* ── POST /api/analytics/visit ── PUBLIC ──────────────────
+   Enregistre une visite pour aujourd'hui.
+   Appelé depuis le site client à chaque changement de page.
+──────────────────────────────────────────────────────────── */
+router.post("/visit", async (req, res) => {
+  const today = new Date().toISOString().slice(0, 10);
+
+  // Upsert : incrémente si la date existe, insère sinon
+  const { error } = await supabase.rpc("increment_page_views", { visit_date: today });
+
+  if (error) {
+    // Fallback manuel si la fonction RPC n'existe pas encore
+    const { data: existing } = await supabase
+      .from("page_views")
+      .select("count")
+      .eq("date", today)
+      .single();
+
+    if (existing) {
+      await supabase
+        .from("page_views")
+        .update({ count: existing.count + 1 })
+        .eq("date", today);
+    } else {
+      await supabase
+        .from("page_views")
+        .insert({ date: today, count: 1 });
+    }
+  }
+
+  res.json({ ok: true });
+});
+
 module.exports = router;

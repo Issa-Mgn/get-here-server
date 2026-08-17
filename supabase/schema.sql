@@ -143,3 +143,17 @@ alter table categories disable row level security;
 alter table products   disable row level security;
 alter table orders     disable row level security;
 alter table page_views disable row level security;
+
+-- ═══════════════════════════════════════════════════════════
+--  Fonction pour incrémenter les visites (upsert atomique)
+--  À exécuter dans Supabase > SQL Editor
+-- ═══════════════════════════════════════════════════════════
+create or replace function increment_page_views(visit_date date)
+returns void language plpgsql as $$
+begin
+  insert into page_views (date, count)
+  values (visit_date, 1)
+  on conflict (date)
+  do update set count = page_views.count + 1;
+end;
+$$;
