@@ -33,12 +33,13 @@ router.get("/", requireAuth, async (req, res) => {
 
 /* ── GET /api/orders/:id ── admin ── */
 router.get("/:id", requireAuth, async (req, res) => {
-  const { data, error } = await supabase
-    .from("orders")
-    .select("*")
-    .eq("id", req.params.id)
-    .single();
+  const param  = req.params.id;
+  const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(param);
 
+  let query = supabase.from("orders").select("*");
+  query = isUUID ? query.eq("id", param) : query.eq("ref", param);
+
+  const { data, error } = await query.single();
   if (error || !data) return res.status(404).json({ error: "Commande introuvable." });
   res.json({ order: data });
 });
@@ -90,12 +91,16 @@ router.patch("/:id/status", requireAuth, async (req, res) => {
   if (!VALID_STATUS.includes(status))
     return res.status(400).json({ error: `Statut invalide. Valeurs: ${VALID_STATUS.join(", ")}` });
 
-  const { data, error } = await supabase
-    .from("orders")
-    .update({ status })
-    .eq("id", req.params.id)
-    .select()
-    .single();
+  const param = req.params.id;
+
+  // UUID v4 = 36 chars avec tirets ex: 3c03b9d8-57b4-4d6b-97cb-bea517c89081
+  // ref      = CMD-xxx
+  const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(param);
+
+  let query = supabase.from("orders").update({ status });
+  query = isUUID ? query.eq("id", param) : query.eq("ref", param);
+
+  const { data, error } = await query.select().single();
 
   if (error) return res.status(500).json({ error: error.message });
   res.json({ order: data });
