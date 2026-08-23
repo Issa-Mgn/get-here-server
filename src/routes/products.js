@@ -2,6 +2,16 @@ const router   = require("express").Router();
 const supabase = require("../config/supabase");
 const { requireAuth } = require("../middleware/auth");
 
+const slugify = (value = "") => value
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .trim()
+  .replace(/[^a-z0-9]+/g, "-")
+  .replace(/^-+|-+$/g, "");
+
+const withSlug = product => ({ ...product, slug: product.slug || slugify(product.name) });
+
 /* ── GET /api/products ─────────────────────────────────────
    Public — le site client l'utilise pour afficher les produits
    ?category=vetements  &published=true  &featured=true  &search=robe
@@ -19,7 +29,26 @@ router.get("/", async (req, res) => {
 
   const { data, error } = await query;
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ products: data });
+  res.json({ products: (data || []).map(withSlug) });
+});
+
+/* ── GET /api/products/slug/:slug ─────────────────────── */
+router.get("/slug/:slug", async (req, res) => {
+  const { data, error } = await supabase
+    .from("products")
+    .select("*");
+
+  if (error) return res.status(500).json({ error: error.message });
+  const product = (data || []).map(withSlug).find(item => item.slug === req.params.slug);
+  if (!product) return res.status(404).json({ error: "Produit introuvable." });
+
+  supabase
+    .from("products")
+    .update({ views: (product.views ?? 0) + 1 })
+    .eq("id", product.id)
+    .then(() => {});
+
+  res.json({ product });
 });
 
 /* ── GET /api/products/:id ─────────────────────────────── */
@@ -39,7 +68,7 @@ router.get("/:id", async (req, res) => {
     .eq("id", req.params.id)
     .then(() => {});
 
-  res.json({ product: data });
+  res.json({ product: withSlug(data) });
 });
 
 /* ── POST /api/products ────────────────────────────────────
